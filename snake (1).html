@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VÍBORA</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #000000;
+    --bg2: #0A0A0A;
+    --green: #39FF14;
+    --red: #FF4444;
+    --amber: #FFBB00;
+    --blue: #4499FF;
+    --gray: #333;
+    --dim: #1a1a1a;
+    --text: #39FF14;
+  }
+
+  body.day {
+    --bg: #F0F4E8;
+    --bg2: #E8EDD8;
+    --green: #1A7A00;
+    --red: #CC2200;
+    --amber: #996600;
+    --blue: #0055CC;
+    --gray: #aaa;
+    --dim: #dde3cc;
+    --text: #1A3300;
+  }
+  body.day::before { display: none !important; }
+  body.day h1 { animation: none; text-shadow: 0 2px 8px rgba(26,122,0,0.2); }
+  body.day .hud-value { text-shadow: none; }
+  body.day .hud-value.hi { text-shadow: none; }
+  body.day .subtitle { text-shadow: none; }
+  body.day .canvas-wrap {
+    border-color: rgba(26,122,0,0.35) !important;
+    box-shadow: 0 4px 20px rgba(26,122,0,0.15) !important;
+  }
+  body.day .btn { box-shadow: none; }
+  body.day .overlay { background: rgba(240,244,232,0.93); }
+  body.day .overlay-title { text-shadow: none; }
+  body.day .overlay-score { text-shadow: none; }
+  body.day .speed-btn.active { box-shadow: none; }
+  body.day .obstacle-bar-fill { box-shadow: none; }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Barlow Condensed', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+    user-select: none;
+    transition: background 0.4s, color 0.4s;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  h1 {
+    font-size: 4rem;
+    font-weight: 900;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--green);
+    text-shadow: 0 0 20px var(--green), 0 0 60px rgba(57,255,20,0.3);
+    margin-bottom: 6px;
+    animation: flicker 4s infinite;
+    transition: color 0.4s, text-shadow 0.4s;
+  }
+
+  @keyframes flicker {
+    0%,95%,100%{opacity:1} 96%{opacity:.7} 97%{opacity:1} 98%{opacity:.5} 99%{opacity:1}
+  }
+
+  .top-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+
+  .subtitle {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--amber);
+    letter-spacing: 0.18em;
+    text-shadow: 0 0 10px var(--amber);
+    transition: color 0.4s;
+  }
+
+  .mode-toggle {
+    background: transparent;
+    border: 1px solid var(--gray);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+    padding: 4px 10px;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .mode-toggle:hover { border-color: var(--green); color: var(--green); }
+
+  .hud {
+    display: flex;
+    gap: 48px;
+    margin-bottom: 10px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .hud-item { display: flex; flex-direction: column; align-items: center; }
+  .hud-label { font-size: 0.6rem; letter-spacing: 0.2em; color: #555; text-transform: uppercase; }
+  body.day .hud-label { color: #888; }
+  .hud-value {
+    font-size: 1.8rem; font-weight: 700; color: var(--green);
+    text-shadow: 0 0 10px var(--green);
+    min-width: 60px; text-align: center; line-height: 1;
+    transition: color 0.4s;
+  }
+  .hud-value.hi { color: var(--amber); text-shadow: 0 0 10px var(--amber); }
+
+  /* ── Obstacle HUD ── */
+  .obstacle-hud {
+    height: 26px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s;
+  }
+  .obstacle-hud.visible { opacity: 1; }
+  .obs-label { color: var(--red); text-transform: uppercase; font-weight: 700; }
+  .obs-track {
+    width: 120px; height: 6px;
+    background: rgba(255,68,68,0.12);
+    border: 1px solid rgba(255,68,68,0.3);
+    border-radius: 3px; overflow: hidden;
+  }
+  .obs-fill {
+    height: 100%; background: var(--red);
+    border-radius: 3px;
+    box-shadow: 0 0 6px var(--red);
+    transition: width 0.15s linear;
+  }
+  .obs-count { color: var(--red); min-width: 28px; }
+
+  .canvas-wrap {
+    position: relative;
+    border: 1px solid rgba(57,255,20,0.3);
+    box-shadow: 0 0 0 1px rgba(57,255,20,0.05),
+                0 0 30px rgba(57,255,20,0.1),
+                0 0 80px rgba(57,255,20,0.05),
+                inset 0 0 40px rgba(0,0,0,0.8);
+    transition: border-color 0.5s, box-shadow 0.5s;
+  }
+  canvas { display: block; background: var(--bg2); transition: background 0.4s; }
+
+  .canvas-wrap::before,.canvas-wrap::after {
+    content: ''; position: absolute;
+    width: 12px; height: 12px;
+    border-color: var(--green); border-style: solid; opacity: 0.6;
+    transition: border-color 0.4s;
+  }
+  .canvas-wrap::before { top:-1px; left:-1px; border-width: 2px 0 0 2px; }
+  .canvas-wrap::after  { top:-1px; right:-1px; border-width: 2px 2px 0 0; }
+  .corner-bl,.corner-br {
+    position: absolute; width: 12px; height: 12px;
+    border-color: var(--green); border-style: solid; opacity: 0.6;
+    transition: border-color 0.4s;
+  }
+  .corner-bl { bottom:-1px; left:-1px; border-width: 0 0 2px 2px; }
+  .corner-br { bottom:-1px; right:-1px; border-width: 0 2px 2px 0; }
+
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.85);
+    z-index: 10; gap: 16px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay-title { font-size: 2.5rem; font-weight: 900; letter-spacing: 0.2em; text-shadow: 0 0 20px currentColor; }
+  .overlay-sub { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: #666; letter-spacing: 0.1em; }
+  body.day .overlay-sub { color: #888; }
+  .overlay-score { font-family: 'JetBrains Mono', monospace; font-size: 1.2rem; color: var(--amber); text-shadow: 0 0 10px var(--amber); }
+
+  .btn {
+    margin-top: 8px; padding: 10px 36px;
+    background: transparent; border: 1px solid var(--green);
+    color: var(--green);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 1.1rem; font-weight: 700;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    cursor: pointer; transition: all 0.15s;
+    box-shadow: 0 0 10px rgba(57,255,20,0.2);
+  }
+  .btn:hover { background: var(--green); color: #000; box-shadow: 0 0 20px rgba(57,255,20,0.6); }
+
+  .controls { margin-top: 16px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .controls-label { font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; letter-spacing: 0.15em; color: #444; margin-bottom: 8px; text-transform: uppercase; }
+  body.day .controls-label { color: #999; }
+
+  .dpad { display: grid; grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(3, 36px); gap: 3px; }
+  .dpad-btn {
+    background: var(--dim); border: 1px solid var(--gray); color: var(--green);
+    font-size: 14px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 3px; transition: all 0.1s;
+  }
+  .dpad-btn:hover,.dpad-btn:active { background: rgba(57,255,20,0.15); border-color: var(--green); box-shadow: 0 0 8px rgba(57,255,20,0.3); }
+  .dpad-btn.center { grid-column:2; grid-row:2; visibility:hidden; }
+  .dpad-btn.up    { grid-column:2; grid-row:1; }
+  .dpad-btn.down  { grid-column:2; grid-row:3; }
+  .dpad-btn.left  { grid-column:1; grid-row:2; }
+  .dpad-btn.right { grid-column:3; grid-row:2; }
+
+  .speed-row { display: flex; gap: 8px; margin-top: 16px; align-items: center; }
+  .speed-label { font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: #444; letter-spacing: 0.15em; text-transform: uppercase; }
+  body.day .speed-label { color: #999; }
+  .speed-btn {
+    padding: 3px 12px; background: transparent; border: 1px solid var(--gray);
+    color: #555; font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;
+    cursor: pointer; letter-spacing: 0.1em; transition: all 0.15s;
+  }
+  .speed-btn.active { border-color: var(--amber); color: var(--amber); box-shadow: 0 0 6px rgba(255,187,0,0.3); }
+
+  /* level flash */
+  @keyframes levelFlash {
+    0%   { opacity: 0; transform: scale(0.7); }
+    30%  { opacity: 1; transform: scale(1.15); }
+    80%  { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1); }
+  }
+  #level-flash {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  #level-flash span {
+    font-size: 2.8rem; font-weight: 900; letter-spacing: 0.2em;
+    opacity: 0; text-shadow: 0 0 30px currentColor;
+  }
+</style>
+</head>
+<body>
+
+<h1>VÍBORA</h1>
+<div class="top-bar">
+  <p class="subtitle">// FLECHAS O D-PAD //</p>
+  <button class="mode-toggle" id="mode-btn" onclick="toggleMode()">☀️ DÍA</button>
+</div>
+
+<div class="hud">
+  <div class="hud-item"><span class="hud-label">Score</span><span class="hud-value" id="score">0</span></div>
+  <div class="hud-item"><span class="hud-label">Hi-Score</span><span class="hud-value hi" id="hiscore">0</span></div>
+  <div class="hud-item"><span class="hud-label">Nivel</span><span class="hud-value" id="level">1</span></div>
+</div>
+
+<div class="obstacle-hud" id="obs-hud">
+  <span class="obs-label">⚠ obstáculo</span>
+  <div class="obs-track"><div class="obs-fill" id="obs-fill" style="width:100%"></div></div>
+  <span class="obs-count" id="obs-count">20s</span>
+</div>
+
+<div class="canvas-wrap" id="canvas-wrap">
+  <canvas id="canvas" width="400" height="400"></canvas>
+  <div class="corner-bl"></div>
+  <div class="corner-br"></div>
+  <div id="level-flash"><span id="flash-text"></span></div>
+
+  <div class="overlay" id="overlay-start">
+    <div class="overlay-title" style="color:var(--green)">VÍBORA</div>
+    <div class="overlay-sub">come • crece • sobreviví</div>
+    <button class="btn" onclick="startGame()">JUGAR</button>
+  </div>
+
+  <div class="overlay hidden" id="overlay-gameover">
+    <div class="overlay-title" style="color:var(--red)">GAME OVER</div>
+    <div class="overlay-score" id="final-score"></div>
+    <div class="overlay-sub" id="new-record" style="color:var(--amber);display:none">★ NUEVO RÉCORD ★</div>
+    <button class="btn" onclick="startGame()">REINICIAR</button>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="controls-label">D-PAD</div>
+  <div class="dpad">
+    <div></div>
+    <button class="dpad-btn up"    onclick="setDir(0,-1)">▲</button>
+    <div></div>
+    <button class="dpad-btn left"  onclick="setDir(-1,0)">◄</button>
+    <div class="dpad-btn center"></div>
+    <button class="dpad-btn right" onclick="setDir(1,0)">►</button>
+    <div></div>
+    <button class="dpad-btn down"  onclick="setDir(0,1)">▼</button>
+    <div></div>
+  </div>
+</div>
+
+<div class="speed-row">
+  <span class="speed-label">Velocidad:</span>
+  <button class="speed-btn active" id="sp-slow"   onclick="setSpeed('slow')">LENTO</button>
+  <button class="speed-btn"        id="sp-normal" onclick="setSpeed('normal')">NORMAL</button>
+  <button class="speed-btn"        id="sp-fast"   onclick="setSpeed('fast')">RÁPIDO</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+const COLS = 20, ROWS = 20, CELL = canvas.width / COLS;
+
+// ── Color palettes (cycle every 100 pts / level) ──
+const PALETTES = [
+  { snake:'#39FF14', food:'#FF4444', grid:'rgba(57,255,20,0.04)',  shadow:'rgba(57,255,20,0.25)',  name:'NEON'   },
+  { snake:'#4499FF', food:'#FFBB00', grid:'rgba(68,153,255,0.05)', shadow:'rgba(68,153,255,0.28)', name:'AZUL'   },
+  { snake:'#FF44CC', food:'#44FFEE', grid:'rgba(255,68,204,0.05)', shadow:'rgba(255,68,204,0.25)', name:'PINK'   },
+  { snake:'#FFBB00', food:'#FF4444', grid:'rgba(255,187,0,0.05)',  shadow:'rgba(255,187,0,0.25)',  name:'GOLD'   },
+  { snake:'#44FFEE', food:'#FF6622', grid:'rgba(68,255,238,0.05)', shadow:'rgba(68,255,238,0.25)', name:'CYAN'   },
+  { snake:'#FF4444', food:'#39FF14', grid:'rgba(255,68,68,0.04)',  shadow:'rgba(255,68,68,0.22)',  name:'ROJO'   },
+  { snake:'#CC44FF', food:'#FFBB00', grid:'rgba(204,68,255,0.05)', shadow:'rgba(204,68,255,0.25)', name:'MORADO' },
+  { snake:'#FF8800', food:'#4499FF', grid:'rgba(255,136,0,0.05)',  shadow:'rgba(255,136,0,0.25)',  name:'LAVA'   },
+];
+
+let palIdx  = 0;
+let dayMode = false;
+
+function toggleMode() {
+  dayMode = !dayMode;
+  document.body.classList.toggle('day', dayMode);
+  document.getElementById('mode-btn').textContent = dayMode ? '🌙 NOCHE' : '☀️ DÍA';
+}
+
+// ── Speed ──
+const SPEEDS = { slow:200, normal:130, fast:75 };
+let baseInterval = SPEEDS.slow;
+
+function setSpeed(s) {
+  baseInterval = SPEEDS[s];
+  ['slow','normal','fast'].forEach(k => document.getElementById('sp-'+k).classList.remove('active'));
+  document.getElementById('sp-'+s).classList.add('active');
+}
+
+function setDir(dx, dy) {
+  if (dx === -dir.x && dy === -dir.y) return;
+  nextDir = { x: dx, y: dy };
+}
+
+// ── State ──
+let snake, dir, nextDir, food, score, hiScore, level, gameLoop, running, particles;
+
+// ── Obstacle state ──
+const OBS_DURATION = 20; // seconds visible
+const OBS_INTERVAL = 60; // seconds between spawns
+let obstacles     = [];
+let obsActive     = false;
+let obsTimeLeft   = 0;
+let obsSpawnTimer = 0;
+let lastWallClock = 0;
+
+// ── Start ──
+function startGame() {
+  document.getElementById('overlay-start').classList.add('hidden');
+  document.getElementById('overlay-gameover').classList.add('hidden');
+
+  snake    = [{x:10,y:10},{x:9,y:10},{x:8,y:10}];
+  dir      = {x:1,y:0};
+  nextDir  = {x:1,y:0};
+  score    = 0; level = 1; particles = [];
+  hiScore  = parseInt(localStorage.getItem('snakeHi')||'0');
+  palIdx   = 0;
+
+  obstacles     = []; obsActive = false; obsSpawnTimer = 0;
+  lastWallClock = Date.now();
+  document.getElementById('obs-hud').classList.remove('visible');
+
+  updateHUD();
+  applyPalette();
+  placeFood();
+
+  if (gameLoop) clearInterval(gameLoop);
+  running  = true;
+  gameLoop = setInterval(tick, getInterval());
+}
+
+function getInterval() { return Math.max(60, baseInterval - (level-1)*8); }
+
+function placeFood() {
+  let pos;
+  do { pos = {x:Math.floor(Math.random()*COLS), y:Math.floor(Math.random()*ROWS)}; }
+  while (
+    snake.some(s=>s.x===pos.x&&s.y===pos.y) ||
+    obstacles.some(o=>o.x===pos.x&&o.y===pos.y)
+  );
+  food = pos;
+}
+
+function placeObstacle() {
+  const newObs = []; let tries = 0;
+  while (newObs.length < 3 && tries < 300) {
+    tries++;
+    const p = {x:Math.floor(Math.random()*COLS), y:Math.floor(Math.random()*ROWS)};
+    if (
+      !snake.some(s=>s.x===p.x&&s.y===p.y) &&
+      !(food&&food.x===p.x&&food.y===p.y) &&
+      !newObs.some(o=>o.x===p.x&&o.y===p.y)
+    ) newObs.push(p);
+  }
+  obstacles    = newObs;
+  obsActive    = true;
+  obsTimeLeft  = OBS_DURATION;
+  document.getElementById('obs-hud').classList.add('visible');
+  refreshObsBar();
+}
+
+function refreshObsBar() {
+  const pct = Math.max(0,(obsTimeLeft/OBS_DURATION)*100);
+  document.getElementById('obs-fill').style.width  = pct+'%';
+  document.getElementById('obs-count').textContent = Math.ceil(obsTimeLeft)+'s';
+  // Flash red when < 5s
+  const fill = document.getElementById('obs-fill');
+  fill.style.background = obsTimeLeft < 5
+    ? `hsl(${Date.now()/5%360},100%,55%)`
+    : 'var(--red)';
+}
+
+function applyPalette() {
+  if (dayMode) return;
+  const p   = PALETTES[palIdx % PALETTES.length];
+  const wrap = document.getElementById('canvas-wrap');
+  wrap.style.borderColor = p.shadow.replace('0.25','0.45').replace('0.28','0.45').replace('0.22','0.45');
+  wrap.style.boxShadow = `0 0 0 1px ${p.shadow}, 0 0 30px ${p.shadow}, 0 0 80px ${p.shadow}, inset 0 0 40px rgba(0,0,0,0.8)`;
+}
+
+function flashLevelLabel(name) {
+  const el = document.getElementById('flash-text');
+  el.textContent = name;
+  el.style.color = PALETTES[palIdx % PALETTES.length].snake;
+  el.style.animation = 'none';
+  void el.offsetWidth; // reflow
+  el.style.animation = 'levelFlash 1s ease forwards';
+}
+
+// ── Tick ──
+function tick() {
+  // Wall-clock obstacle timing
+  const now = Date.now();
+  const dt  = (now - lastWallClock) / 1000;
+  lastWallClock = now;
+
+  if (obsActive) {
+    obsTimeLeft -= dt;
+    if (obsTimeLeft <= 0) {
+      obsActive = false; obstacles = []; obsSpawnTimer = 0;
+      document.getElementById('obs-hud').classList.remove('visible');
+    } else {
+      refreshObsBar();
+    }
+  } else {
+    obsSpawnTimer += dt;
+    if (obsSpawnTimer >= OBS_INTERVAL) placeObstacle();
+  }
+
+  dir = nextDir;
+  const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+  if (head.x<0||head.x>=COLS||head.y<0||head.y>=ROWS) return endGame();
+  if (snake.some(s=>s.x===head.x&&s.y===head.y))       return endGame();
+  if (obstacles.some(o=>o.x===head.x&&o.y===head.y))   return endGame();
+
+  snake.unshift(head);
+
+  if (head.x===food.x && head.y===food.y) {
+    const prevLevel = level;
+    score += 10 * level;
+    spawnParticles(food.x*CELL+CELL/2, food.y*CELL+CELL/2);
+    placeFood();
+    level = Math.floor(score/100)+1;
+
+    if (level !== prevLevel) {
+      palIdx = (level-1) % PALETTES.length;
+      applyPalette();
+      spawnLevelBurst();
+      flashLevelLabel(PALETTES[palIdx].name);
+    }
+
+    updateHUD();
+    clearInterval(gameLoop);
+    gameLoop = setInterval(tick, getInterval());
+  } else {
+    snake.pop();
+  }
+
+  draw();
+}
+
+function endGame() {
+  running = false; clearInterval(gameLoop);
+  obstacles = []; obsActive = false;
+  document.getElementById('obs-hud').classList.remove('visible');
+
+  const isRecord = score > hiScore;
+  if (isRecord) { hiScore = score; localStorage.setItem('snakeHi', hiScore); }
+
+  document.getElementById('final-score').textContent = `PUNTAJE: ${score}`;
+  document.getElementById('new-record').style.display = isRecord ? 'block' : 'none';
+  document.getElementById('overlay-gameover').classList.remove('hidden');
+  updateHUD();
+}
+
+function updateHUD() {
+  document.getElementById('score').textContent   = score;
+  document.getElementById('hiscore').textContent = hiScore;
+  document.getElementById('level').textContent   = level;
+}
+
+// ── Particles ──
+function spawnParticles(x, y) {
+  const pal = dayMode ? {snake:'#1A7A00',food:'#CC2200'} : PALETTES[palIdx%PALETTES.length];
+  for (let i=0; i<12; i++) {
+    const angle = (Math.PI*2*i)/12 + Math.random()*0.5;
+    const speed = 1.5 + Math.random()*3;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed,
+      life: 1,
+      color: Math.random()<0.5 ? pal.snake : pal.food
+    });
+  }
+}
+
+function spawnLevelBurst() {
+  const sc = PALETTES[palIdx%PALETTES.length].snake;
+  for (let i=0; i<30; i++) {
+    const angle = Math.random()*Math.PI*2;
+    const speed = 2 + Math.random()*5;
+    particles.push({
+      x: canvas.width/2, y: canvas.height/2,
+      vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed,
+      life: 1.3, color: sc
+    });
+  }
+}
+
+// ── Draw ──
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const pal = dayMode
+    ? { snake:'#1A7A00', food:'#CC2200', grid:'rgba(26,122,0,0.07)', obs:'#994400' }
+    : { ...PALETTES[palIdx%PALETTES.length], obs:'#FF6600' };
+
+  // Grid
+  ctx.strokeStyle = pal.grid;
+  ctx.lineWidth   = 0.5;
+  for (let x=0;x<=COLS;x++) { ctx.beginPath();ctx.moveTo(x*CELL,0);ctx.lineTo(x*CELL,canvas.height);ctx.stroke(); }
+  for (let y=0;y<=ROWS;y++) { ctx.beginPath();ctx.moveTo(0,y*CELL);ctx.lineTo(canvas.width,y*CELL);ctx.stroke(); }
+
+  // Obstacles
+  const urgentFlash = obsActive && obsTimeLeft < 5 ? (0.5+0.5*Math.sin(Date.now()/90)) : 1;
+  obstacles.forEach(o => {
+    ctx.save();
+    if (!dayMode) { ctx.shadowColor='#FF6600'; ctx.shadowBlur=14*urgentFlash; }
+    ctx.globalAlpha = 0.9 * urgentFlash;
+    ctx.fillStyle   = pal.obs;
+    ctx.fillRect(o.x*CELL+1, o.y*CELL+1, CELL-2, CELL-2);
+    // X mark
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle   = dayMode ? '#F0F4E8' : '#000';
+    ctx.font        = `bold ${Math.round(CELL*0.56)}px monospace`;
+    ctx.textAlign   = 'center';
+    ctx.textBaseline= 'middle';
+    ctx.fillText('✕', o.x*CELL+CELL/2, o.y*CELL+CELL/2+1);
+    ctx.restore();
+  });
+
+  // Food
+  const fx=food.x*CELL+CELL/2, fy=food.y*CELL+CELL/2;
+  const pulse = 0.7+0.3*Math.sin(Date.now()/200);
+  ctx.save();
+  if (!dayMode) { ctx.shadowColor=pal.food; ctx.shadowBlur=14*pulse; }
+  ctx.fillStyle = pal.food;
+  ctx.beginPath(); ctx.arc(fx,fy,CELL*0.35*pulse,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // Snake
+  snake.forEach((seg,i) => {
+    const isHead = i===0;
+    const t      = i/snake.length;
+    const alpha  = isHead ? 1 : (1-t*0.5);
+    ctx.save();
+    if (!dayMode) { ctx.shadowColor=pal.snake; ctx.shadowBlur=isHead?18:6; }
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle   = pal.snake;
+    const pad = isHead?1:2;
+    ctx.fillRect(seg.x*CELL+pad, seg.y*CELL+pad, CELL-pad*2, CELL-pad*2);
+
+    if (isHead) {
+      ctx.fillStyle   = dayMode?'#fff':'#000';
+      ctx.globalAlpha = 1;
+      const ex = dir.x===0 ? CELL*0.3 : (dir.x>0 ? CELL*0.65 : CELL*0.15);
+      const ey = dir.y===0 ? CELL*0.3 : (dir.y>0 ? CELL*0.65 : CELL*0.15);
+      ctx.fillRect(seg.x*CELL+ex, seg.y*CELL+ey, 3, 3);
+      const ex2 = dir.x===0 ? CELL*0.65 : ex;
+      const ey2 = dir.y===0 ? CELL*0.65 : ey;
+      ctx.fillRect(seg.x*CELL+ex2, seg.y*CELL+ey2, 3, 3);
+    }
+    ctx.restore();
+  });
+
+  // Particles
+  particles = particles.filter(p=>p.life>0);
+  particles.forEach(p => {
+    p.x+=p.vx; p.y+=p.vy;
+    p.vx*=0.92; p.vy*=0.92;
+    p.life-=0.04;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0,p.life);
+    ctx.fillStyle   = p.color;
+    if (!dayMode) { ctx.shadowColor=p.color; ctx.shadowBlur=6; }
+    ctx.fillRect(p.x-2,p.y-2,4,4);
+    ctx.restore();
+  });
+}
+
+// ── Keyboard ──
+document.addEventListener('keydown', e => {
+  switch(e.key) {
+    case 'ArrowUp':    e.preventDefault(); setDir(0,-1); break;
+    case 'ArrowDown':  e.preventDefault(); setDir(0,1);  break;
+    case 'ArrowLeft':  e.preventDefault(); setDir(-1,0); break;
+    case 'ArrowRight': e.preventDefault(); setDir(1,0);  break;
+  }
+});
+
+// ── Render loop ──
+function renderLoop() { if (running) draw(); requestAnimationFrame(renderLoop); }
+renderLoop();
+
+document.getElementById('hiscore').textContent = localStorage.getItem('snakeHi')||'0';
+</script>
+</body>
+</html>
